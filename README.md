@@ -95,20 +95,6 @@ verify these parameters again.
 **Default library configuration**: 433 MHz, SF7, BW125, CR4/5, sync `0x12`,
 preamble 8, CRC enabled, 10 dBm.
 
-## Important considerations for building a mesh network
-
-- **Half-duplex:** You cannot listen while transmitting. Simultaneous transmission results in a
-lost packet. Recommended: use `lora_channel_busy()` followed by a random backoff before calling `lora_send()`.
-- **No ACK, retransmission, or addressing:** These are handled at a higher layer.
-- **Single RX buffer:** Receive frequently, and always check for incoming data before transmitting.
-- `lora_channel_busy()` and `lora_send()` will interrupt any ongoing reception.
-- **Not thread-safe:** Use one task per radio instance, or implement a mutex.
-- Reception is handled via SPI polling; the DIO0 pin is not required. On an ESP32
-with a 100 Hz system tick, the wait granularity is 10 ms.
-- Raw frames beginning with three zeros will be interpreted as Waveshare-format frames.
-- Nodes can communicate with each other using raw `lora_send()` calls; the Waveshare format
-is only required for the final hop to the computer.
-
 ## Radio and regulations
 
 Always connect an antenna before transmitting. The ISM band in the EU spans 433.05–434.79 MHz
