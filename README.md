@@ -1,353 +1,116 @@
-<!-- PROJECT SHIELDS -->
-[![Contributors][contributors-shield]][contributors-url]
-[![Forks][forks-shield]][forks-url]
-[![Stargazers][stars-shield]][stars-url]
-[![Issues][issues-shield]][issues-url]
-[![MIT License][license-shield]][license-url]
+# PortaLoRa: hardware-agnostic LoRa (SX1276/77/78/79, e.g., Ra-02) 4 STM32 & ESP32
 
-# LoRa Library for STM32 (SX1278 / Ra-02)
+Shared C core with hardware-specific ports. Adapted from the
+[SMotlaq/LoRa](https://github.com/SMotlaq/LoRa) library (MIT, Salman Ami Motlaq).
+**The API is not backward compatible** with older versions.
 
-A clean, well-documented, and reliable HAL-based library for the **Ra-02** (and other SX1276/77/78/79 based) LoRa modules on STM32 microcontrollers.
+| File | Function |
+|---|---|
+| `LoRa/LoRa.{h,c}` | Radio driver, MCU-independent |
+| `LoRa/LoRa_port_stm32.{h,c}` | STM32 HAL |
+| `LoRa/LoRa_port_esp32.{h,c}` | ESP-IDF |
+| `LoRa/LoRa_waveshare.{h,c}` | Frame format for the Waveshare USB-TO-LoRa dongle |
 
-> **Version 2.0 - Oct 2026** – Major cleanup, bug fixes, SNR support, improved RSSI, Doxygen documentation, and compatibility layer for older code.
+Test status: STM32L412 + SX1278 verified on hardware using the
+USB-TO-LoRa-LF dongle w/ bidirectional communication
 
----
+## Adding 2 project
 
-## Donate
+**STM32 (CMake with CubeMX):** Add `LoRa.c`, `LoRa_waveshare.c`,
+`LoRa_port_stm32.c` to your project and include the `PortaLoRa/LoRa` directory
+(see `stm32_node/CMakeLists.txt`). SPI settings: Mode 0, 8-bit, MSB first,
+**max 10 MHz**, software-controlled NSS; NSS and RESET pins configured as GPIO outputs. **ESP32 (ESP-IDF):** in the project's `CMakeLists.txt`, before `include(...)`:
 
-Is it helpful?
-
-<p align="left">
-  <a href="http://smotlaq.ir/LQgQF">
-  <img src="https://raw.githubusercontent.com/SMotlaq/LoRa/master/bmc.png" width="200" alt="Buy me a Coffee"/>
-  </a>
-</p>
-
----
-
-## Tutorial Video
-
-<p align="left">
-  <a href="http://smotlaq.ir/BCrSo">
-  <img src="https://raw.githubusercontent.com/SMotlaq/LoRa/master/tut.jpg" alt="YouTube video"/>
-  </a>
-</p>
-
----
-
-## Features
-
-- Full control over LoRa parameters (Frequency, Spreading Factor, Bandwidth, Coding Rate, Power, Preamble, OCP)
-- Blocking transmit with timeout
-- Continuous receive mode + interrupt-friendly receive (`LoRa_receive_IT`)
-- RSSI and **SNR** measurement
-- Automatic Low Data Rate Optimization
-- Sleep / Standby / TX / RX modes
-- Hardware reset support
-- Clean Doxygen documentation
-- Compatibility layer for code written with the old API (before October 2026)
-
----
-
-## Successfully Tested On
-
-| MCU              | Board                  | Status |
-|------------------|------------------------|--------|
-| STM32F103C8      | Blue Pill              | ✅     |
-| STM32F103RE      |                        | ✅     |
-| STM32F030C8      |                        | ✅     |
-| STM32F411VE      | Discovery              | ✅     |
-| STM32F429ZG      |                        | ✅     |
-| STM32L476RG      | Nucleo-L476RG          | ✅     |
-
----
-
-## Hardware Requirements
-
-- Ra-02 LoRa module (SX1278) or compatible SX127x module
-- 433 MHz antenna (or matching antenna for your frequency)
-- STM32 microcontroller with SPI
-
-### Wiring
-
-| STM32 Pin                          | Ra-02 Pin |
-|------------------------------------|-----------|
-| SPI MISO                           | MISO      |
-| SPI MOSI                           | MOSI      |
-| SPI SCK                            | SCK       |
-| Any GPIO (output, default HIGH)    | NSS       |
-| Any GPIO (output, default HIGH)    | RST       |
-| Any GPIO (input + EXTI rising)     | DIO0      |
-| 3.3 V                              | 3.3 V     |
-| GND                                | GND       |
-
-> **Important:** Never power the module with 5 V. Always use 3.3 V and connect an antenna before transmitting.
-
----
-
-## Installation
-
-1. Copy `LoRa.h` and `LoRa.c` into your project.
-2. Add the include path if necessary.
-3. Include the header in your source files:
-
-```c
-#include "LoRa.h"
+```cmake
+list(APPEND EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/../PortaLoRa")
 ```
 
-### Using the Compatibility Layer (for old code)
+Must be `list(APPEND ...)`; a simple `set` breaks the build in PlatformIO.
 
-If you have existing projects written with the **old API** (before October 2026 / version < 2.0), also include the compatibility header:
+## API
 
 ```c
-#include "LoRa.h"
-#include "LoRa_compat.h"   // ← enables old names
+lora_status_t lora_init(lora_t *, const lora_port_t *, const lora_config_t *cfg /* NULL = default */);
+lora_status_t lora_send(lora_t *, const void *data, size_t len); // 1..255, blocking
+lora_status_t lora_receive(lora_t *, lora_packet_t *, uint32_t timeout_ms); // 0 = don't wait
+lora_status_t lora_channel_busy(lora_t *, bool *busy); // listen-before-talk
+lora_status_t lora_start_receive(lora_t *);
+lora_status_t lora_sleep(lora_t *);
+uint32_t lora_time_on_air_ms(const lora_config_t *, size_t len);
 ```
 
-This restores most of the old `#define`s (`SF_7`, `BW_125KHz`, `STNBY_MODE`, `POWER_20db`, etc.).
+`lora_packet_t` contains `data`, `len`, `rssi_dbm`, `snr_db`.
 
-**Note:** You still need to rename the structure members (see [Migration Guide](#migration-from-old-versions-before-october-2026)).
-
----
-
-## Quick Start
+### Creation of a radio station
 
 ```c
-#include "LoRa.h"
+// STM32
+static lora_stm32_t hw = { &hspi1, GPIOA, GPIO_PIN_4 /*NSS*/, GPIOA, GPIO_PIN_5 /*RST*/ };
+lora_port_t port = lora_stm32_port(&hw);
 
-LoRa myLoRa;
+// ESP32
+static lora_esp32_t hw = { .host = SPI2_HOST, .sck_pin = 12, .miso_pin = 13,
+.mosi_pin = 11, .nss_pin = 10, .reset_pin = 9 };
+lora_port_t port;
+ESP_ERROR_CHECK(lora_esp32_open(&hw, &port));
+```
 
-int main(void)
-{
-    // ... HAL init, SPI init, GPIO init ...
+### The rest is identical for both
 
-    myLoRa = newLoRa();
+```c
+static lora_t radio;
+static lora_packet_t pkt; // ~260 B; better not to allocate on the stack
 
-    // Hardware pins
-    myLoRa.CS_port     = NSS_GPIO_Port;
-    myLoRa.CS_pin      = NSS_Pin;
-    myLoRa.reset_port  = RESET_GPIO_Port;
-    myLoRa.reset_pin   = RESET_Pin;
-    myLoRa.DIO0_port   = DIO0_GPIO_Port;
-    myLoRa.DIO0_pin    = DIO0_Pin;
-    myLoRa.hSPIx       = &hspi1;
+if (lora_init(&radio, &port, NULL) != LORA_OK) { /* check connections */ }
 
-    // Optional radio settings (defaults are fine for many cases)
-    myLoRa.frequency        = 433;                 // MHz
-    myLoRa.spreadingFactor  = LORA_SF_7;
-    myLoRa.bandwidth        = LORA_BW_125_KHZ;
-    myLoRa.codingRate       = LORA_CR_4_5;
-    myLoRa.power            = LORA_POWER_17DBM;
-    myLoRa.overCurrentProtection = 100;            // mA
-    myLoRa.preamble         = 8;
-
-    uint16_t status = LoRa_init(&myLoRa);
-
-    if (status == LORA_OK) {
-        // Module is ready
-    } else if (status == LORA_NOT_FOUND) {
-        // Cannot communicate with the module (check wiring / SPI)
-    } else {
-        // Invalid configuration (NULL pointers)
-    }
-
-    while (1) {
-        // Your application
-    }
+for (;;) {
+if (lora_receive(&radio, &pkt, 20) == LORA_OK) {
+// pkt.data, pkt.len, pkt.rssi_dbm, pkt.snr_db
+}
+lora_send(&radio, "hej", 3); // after transmission, the radio returns to listening mode
 }
 ```
 
----
-
-## Configuration Options
-
-### Spreading Factor
-```c
-LORA_SF_6 ... LORA_SF_12
-```
-
-### Bandwidth
-```c
-LORA_BW_7_8_KHZ, LORA_BW_10_4_KHZ, LORA_BW_15_6_KHZ,
-LORA_BW_20_8_KHZ, LORA_BW_31_25_KHZ, LORA_BW_41_7_KHZ,
-LORA_BW_62_5_KHZ, LORA_BW_125_KHZ, LORA_BW_250_KHZ, LORA_BW_500_KHZ
-```
-
-### Coding Rate
-```c
-LORA_CR_4_5, LORA_CR_4_6, LORA_CR_4_7, LORA_CR_4_8
-```
-
-### Output Power
-```c
-LORA_POWER_11DBM, LORA_POWER_14DBM, LORA_POWER_17DBM, LORA_POWER_20DBM
-```
-
-> When using `LORA_POWER_20DBM`, the library automatically enables high-power mode via `RegPaDac`.  
-> Make sure your OCP setting is high enough (≥ 140 mA recommended for +20 dBm).
-
-### Over Current Protection
-Valid range: **45 mA – 240 mA**  
-(Values are rounded according to the datasheet formula.)
-
----
-
-## Transmitting Data
+When using an RTOS on STM32, override the delay function so that waiting does not block the CPU:
 
 ```c
-uint8_t data[] = "Hello LoRa!";
-uint8_t success = LoRa_transmit(&myLoRa, data, sizeof(data) - 1, 1000); // 1 second timeout
-
-if (success) {
-    // Transmission completed (TxDone)
-} else {
-    // Timeout
-}
+void lora_stm32_delay_ms(uint32_t ms) { osDelay(ms); }
 ```
 
-**Note:** After calling `LoRa_transmit()`, the FIFO is overwritten. If you need to receive right after transmitting, add a short delay or switch back to receive mode explicitly.
+## Communicating with a Waveshare dongle (computer)
 
----
-
-## Receiving Data
-
-### Polling mode
+The dongle features an SX1262 chip and its own firmware. In stream mode, it only recognizes frames with the header `00 00 00 11`:
 
 ```c
-LoRa_startReceiving(&myLoRa);
+lora_waveshare_send(&radio, msg, len); // max. 240 B
 
-uint8_t buffer[64];
-uint8_t len = LoRa_receive(&myLoRa, buffer, sizeof(buffer));
-
-if (len > 0) {
-    // New packet received
-    int rssi = LoRa_getRSSI(&myLoRa);
-    float snr = LoRa_getSNR(&myLoRa);
-}
+const uint8_t *data; size_t n;
+if (lora_waveshare_parse(&pkt, &data, &n)) { /* received from the dongle */ }
 ```
 
-### Interrupt mode (recommended)
+The header is 4 the following settings: SF7, BW125, CR4/5, channel 23,
+NETID 0, ADDR 0, no key, firmware Ver1.2. If you change the dongle's settings,
+verify these parameters again.
 
-1. Configure DIO0 as external interrupt (rising edge).
-2. In the EXTI callback:
+**Default library configuration**: 433 MHz, SF7, BW125, CR4/5, sync `0x12`,
+preamble 8, CRC enabled, 10 dBm.
 
-```c
-void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
-{
-    if (GPIO_Pin == DIO0_Pin) {
-        uint8_t buffer[64];
-        uint8_t len = LoRa_receive_IT(&myLoRa, buffer, sizeof(buffer));
+## Important considerations for building a mesh network
 
-        if (len > 0) {
-            // Process packet
-            int rssi = LoRa_getRSSI(&myLoRa);
-            float snr = LoRa_getSNR(&myLoRa);
-        }
-    }
-}
-```
+- **Half-duplex:** You cannot listen while transmitting. Simultaneous transmission results in a
+lost packet. Recommended: use `lora_channel_busy()` followed by a random backoff before calling `lora_send()`.
+- **No ACK, retransmission, or addressing:** These are handled at a higher layer.
+- **Single RX buffer:** Receive frequently, and always check for incoming data before transmitting.
+- `lora_channel_busy()` and `lora_send()` will interrupt any ongoing reception.
+- **Not thread-safe:** Use one task per radio instance, or implement a mutex.
+- Reception is handled via SPI polling; the DIO0 pin is not required. On an ESP32
+with a 100 Hz system tick, the wait granularity is 10 ms.
+- Raw frames beginning with three zeros will be interpreted as Waveshare-format frames.
+- Nodes can communicate with each other using raw `lora_send()` calls; the Waveshare format
+is only required for the final hop to the computer.
 
----
+## Radio and regulations
 
-## Signal Quality
+Always connect an antenna before transmitting. The ISM band in the EU spans 433.05–434.79 MHz
 
-```c
-int   rssi = LoRa_getRSSI(&myLoRa);   // dBm (improved, uses SNR when negative)
-float snr  = LoRa_getSNR(&myLoRa);    // dB  (resolution 0.25 dB)
-```
-
----
-
-## Migration from Old Versions (before October 2026)
-
-The October 2026 release (v2.0) introduced several breaking changes for better code quality:
-
-| Old name              | New name                  |
-|-----------------------|---------------------------|
-| `spredingFactor`      | `spreadingFactor`         |
-| `bandWidth`           | `bandwidth`               |
-| `crcRate`             | `codingRate`              |
-| `STNBY_MODE`          | `LORA_MODE_STANDBY`       |
-| `POWER_20db`          | `LORA_POWER_20DBM`        |
-| `SF_7`, `BW_125KHz`…  | `LORA_SF_7`, `LORA_BW_125_KHZ`… |
-
-### Recommended migration steps
-
-1. Replace `LoRa.h` / `LoRa.c` with the new files.
-2. Add `#include "LoRa_compat.h"` temporarily.
-3. Rename the first three structure members listed above.
-4. (Optional) Gradually switch to the new `LORA_` prefixed defines.
-5. Remove `LoRa_compat.h` when your code is fully updated.
-
-A detailed migration guide is available in [`MIGRATION.md`](MIGRATION.md).
-
----
-
-## Status Codes
-
-| Code | Macro              | Meaning                                      |
-|------|--------------------|----------------------------------------------|
-| 200  | `LORA_OK`          | Initialization successful                    |
-| 404  | `LORA_NOT_FOUND`   | Module not responding (SPI / wiring issue)   |
-| 413  | `LORA_LARGE_PAYLOAD` | Payload larger than 255 bytes              |
-| 503  | `LORA_UNAVAILABLE` | Invalid configuration (NULL pointers etc.)   |
-
----
-
-## Project Structure (Recommended)
-
-```
-YourProject/
-├── Core/
-│   └── ...
-├── Drivers/
-│   └── ...
-├── LoRa/
-│   ├── LoRa.h
-│   ├── LoRa.c
-│   └── LoRa_compat.h      ← only if you need old API
-└── ...
-```
-
----
-
-## Documentation
-
-All public functions are documented with Doxygen comments.  
-You can generate HTML documentation with:
-
-```bash
-doxygen Doxyfile
-```
-
----
-
-## Contributing
-
-Contributions are welcome! Please:
-
-1. Open an issue first for major changes.
-2. Follow the existing code style.
-3. Keep the compatibility layer working when possible.
-4. Update documentation if needed.
-
----
-
-## Author & Contact
-
-**Original author:** Salman Ami Motlaq ([@S_Motlaq](https://t.me/s_motlaq))  
-Email: pilot.motlaq@gmail.com
-
-If this library saved you time, consider giving it a ⭐ on GitHub!
-
-<!-- MARKDOWN LINKS & IMAGES -->
-[contributors-shield]: https://img.shields.io/github/contributors/SMotlaq/LoRa.svg?style=for-the-badge
-[contributors-url]: https://github.com/SMotlaq/LoRa/graphs/contributors
-[forks-shield]: https://img.shields.io/github/forks/SMotlaq/LoRa.svg?style=for-the-badge
-[forks-url]: https://github.com/SMotlaq/LoRa/network/members
-[stars-shield]: https://img.shields.io/github/stars/SMotlaq/LoRa.svg?style=for-the-badge
-[stars-url]: https://github.com/SMotlaq/LoRa/stargazers
-[issues-shield]: https://img.shields.io/github/issues/SMotlaq/LoRa.svg?style=for-the-badge
-[issues-url]: https://github.com/SMotlaq/LoRa/issues
-[license-shield]: https://img.shields.io/github/license/SMotlaq/LoRa.svg?style=for-the-badge
-[license-url]: https://github.com/SMotlaq/LoRa/blob/master/LICENSE
+Built with ❤️ using C | CC License © Krzychu_Mistrz 2026
