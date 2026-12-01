@@ -99,4 +99,4 @@ preamble 8, CRC enabled, 10 dBm.
 
 Always connect an antenna before transmitting. The ISM band in the EU spans 433.05–434.79 MHz
 
-Built with ❤️ using C | CC License © Krzychu_Mistrz 2026
+Built with ❤️ using C | Modified MIT License © Krzychu_Mistrz 2026
