@@ -6,7 +6,7 @@
 
 #define SPI_CLOCK_HZ (8 * 1000 * 1000)
 
-// @brief SPI transfer 4 esp32 -> returns 0 on success, -1 on failure
+/** @brief SPI transfer, addr byte then len data bytes. @return 0 ok, -1 fail */
 static int esp32_transfer(void *ctx, uint8_t addr, const uint8_t *tx, uint8_t *rx, size_t len)
 {
     lora_esp32_t *hw = ctx;
@@ -17,17 +17,17 @@ static int esp32_transfer(void *ctx, uint8_t addr, const uint8_t *tx, uint8_t *r
         .rx_buffer = rx,
     };
 
-    return (spi_device_transmit(hw->spi, &t) == ESP_OK) ? 0 : -1; // we just transmit data type shi...
+    return (spi_device_transmit(hw->spi, &t) == ESP_OK) ? 0 : -1;
 }
 
-// @brief set the reset pin level, true = high, false = low
+/** @brief Set the reset pin, true = high. */
 static void esp32_set_reset(void *ctx, bool level)
 {
     lora_esp32_t *hw = ctx;
     gpio_set_level(hw->reset_pin, level);
 }
 
-// @brief delay in ms type shit...
+/** @brief Delay in ms (RTOS tick, min 1). */
 static void esp32_delay(void *ctx, uint32_t ms)
 {
     (void)ctx;
@@ -35,7 +35,7 @@ static void esp32_delay(void *ctx, uint32_t ms)
     vTaskDelay(ticks > 0 ? ticks : 1);
 }
 
-// @brief returns current time in ms since boot
+/** @brief Time since boot in ms. */
 static uint32_t esp32_millis(void *ctx)
 {
     (void)ctx;
@@ -49,18 +49,17 @@ esp_err_t lora_esp32_open(lora_esp32_t *hw, lora_port_t *port)
     }
 
     gpio_config_t reset_cfg = {
-        .pin_bit_mask = 1ULL << hw->reset_pin, // we select rst pi by shift
+        .pin_bit_mask = 1ULL << hw->reset_pin,
         .mode         = GPIO_MODE_OUTPUT,
     };
     esp_err_t err = gpio_config(&reset_cfg);
-    
+
     if (err != ESP_OK) {
         return err;
     }
-    
+
     gpio_set_level(hw->reset_pin, 1);
 
-    // configure the SPI bus and add the LoRa device
     spi_bus_config_t bus = {
         .sclk_io_num   = hw->sck_pin,
         .miso_io_num   = hw->miso_pin,
@@ -70,7 +69,7 @@ esp_err_t lora_esp32_open(lora_esp32_t *hw, lora_port_t *port)
     };
     err = spi_bus_initialize(hw->host, &bus, SPI_DMA_CH_AUTO);
 
-    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) { /* magistrala już jest */
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) { // bus already up
         return err;
     }
 
@@ -81,13 +80,12 @@ esp_err_t lora_esp32_open(lora_esp32_t *hw, lora_port_t *port)
         .spics_io_num   = hw->nss_pin,
         .queue_size     = 1,
     };
-    err = spi_bus_add_device(hw->host, &dev, &hw->spi); // we add lora dev as slave
+    err = spi_bus_add_device(hw->host, &dev, &hw->spi);
 
     if (err != ESP_OK) {
         return err;
     }
 
-    // we basically fill the port w/ our impl 4 esp32
     *port = (lora_port_t){
         .ctx       = hw,
         .transfer  = esp32_transfer,

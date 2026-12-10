@@ -2,21 +2,20 @@
 
 #define SPI_TIMEOUT_MS 100U
 
-// @brief SPI transfer 4 STM32 HAL returns 0 on success, -1 on failure
+/** @brief SPI transfer, addr byte then len data bytes. @return 0 ok, -1 fail */
 static int stm32_transfer(void *ctx, uint8_t addr, const uint8_t *tx, uint8_t *rx, size_t len)
 {
-    // ctx is a pointer to lora_stm32_t struct, which contains the SPI handle and the CS pin info
     lora_stm32_t *hw = ctx;
     HAL_StatusTypeDef st;
     HAL_GPIO_WritePin(hw->cs_port, hw->cs_pin, GPIO_PIN_RESET);
-    st = HAL_SPI_Transmit(hw->hspi, &addr, 1, SPI_TIMEOUT_MS); // send the address byte first
+    st = HAL_SPI_Transmit(hw->hspi, &addr, 1, SPI_TIMEOUT_MS);
 
     if (st == HAL_OK && len > 0) {
         if (tx != NULL) {
-            // if tx is not NULL, we are writing data to the radio, so we transmit the data
+            // write
             st = HAL_SPI_Transmit(hw->hspi, (uint8_t *)tx, (uint16_t)len, SPI_TIMEOUT_MS);
         } else {
-            // if tx is NULL, we are reading data 4m the radio, so we receive the data
+            // read
             st = HAL_SPI_Receive(hw->hspi, rx, (uint16_t)len, SPI_TIMEOUT_MS);
         }
     }
@@ -26,7 +25,7 @@ static int stm32_transfer(void *ctx, uint8_t addr, const uint8_t *tx, uint8_t *r
     return (st == HAL_OK) ? 0 : -1;
 }
 
-// @brief set the reset pin level, true = high, false = low
+/** @brief Set the reset pin, true = high. */
 static void stm32_set_reset(void *ctx, bool level)
 {
     lora_stm32_t *hw = ctx;
@@ -38,14 +37,14 @@ __weak void lora_stm32_delay_ms(uint32_t ms)
     HAL_Delay(ms);
 }
 
-// @brief delay in ms type shit...
+/** @brief Delay in ms via lora_stm32_delay_ms(). */
 static void stm32_delay(void *ctx, uint32_t ms)
 {
     (void)ctx;
     lora_stm32_delay_ms(ms);
 }
 
-// @brief returns current time in ms since boot
+/** @brief Time since boot in ms. */
 static uint32_t stm32_millis(void *ctx)
 {
     (void)ctx;
@@ -63,6 +62,6 @@ lora_port_t lora_stm32_port(lora_stm32_t *hw)
         .delay_ms  = stm32_delay,
         .millis    = stm32_millis,
     };
-    
+
     return port;
 }
