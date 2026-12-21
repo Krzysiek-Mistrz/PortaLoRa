@@ -1,0 +1,39 @@
+' PortaLoRa architecture diagram, render w/ PlantUML, VS Code: extension "PlantUML", Alt+D 2 preview
+'
+' reading order:
+'   1. LoRa/LoRa.h             API, config, lora_port_t
+'   2. LoRa/LoRa.c             sx127x register logic, send / receive / cad
+'   3. LoRa/LoRa_port_stm32.c  HAL SPI + GPIO
+'   4. LoRa/LoRa_port_esp32.c  ESP-IDF SPI master
+'   5. tests/test_lora.c       the core against a simulated register file
+
+@startuml layers
+title Layers
+skinparam componentStyle rectangle
+
+component "your app" as app
+package "PortaLoRa" {
+  component "public API (LoRa/LoRa.h)\ninit / send / receive / cad" as api
+  component "platform independent core (LoRa/LoRa.c)\nsx127x registers, airtime, irq flags" as core
+  component "LoRa_waveshare.c\nframe format of the USB dongle" as ws
+  component "lora_port_t\ntransfer + set_reset + delay_ms + millis + ctx" as port
+  component "LoRa_port_stm32.c\nHAL SPI + GPIO" as stm
+  component "LoRa_port_esp32.c\nESP-IDF SPI master" as esp
+}
+node "SX127x radio" as hw
+
+app --> api
+app --> ws
+ws --> api
+api --> core
+core --> port
+port --> stm
+port --> esp
+stm --> hw
+esp --> hw
+
+note bottom of port
+  the core never touches a pin or a peripheral.
+  new MCU = fill a lora_port_t, the core never changes.
+end note
+@enduml
