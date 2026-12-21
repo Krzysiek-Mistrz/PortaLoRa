@@ -1,5 +1,7 @@
 # PortaLoRa: hardware-agnostic LoRa (SX1276/77/78/79, e.g., Ra-02) 4 STM32 & ESP32
 
+![Version](https://img.shields.io/github/v/tag/Krzysiek-Mistrz/PortaLoRa) [![CI](https://github.com/Krzysiek-Mistrz/PortaLoRa/actions/workflows/ci.yml/badge.svg)](https://github.com/Krzysiek-Mistrz/PortaLoRa/actions/workflows/ci.yml) ![License](https://img.shields.io/badge/license-Modified%20MIT-blue) ![C11](https://img.shields.io/badge/C-11-informational)
+
 Shared C core with hardware-specific ports. Adapted from the
 [SMotlaq/LoRa](https://github.com/SMotlaq/LoRa) library (MIT, Salman Ami Motlaq).
 **The API is not backward compatible** with older versions.
@@ -13,6 +15,44 @@ Shared C core with hardware-specific ports. Adapted from the
 
 Test status: STM32L412 + SX1278 verified on hardware using the
 USB-TO-LoRa-LF dongle w/ bidirectional communication
+
+## Features
+
+- SX1276/77/78/79 driver: init, blocking send, receive w/ timeout, sleep, channel activity detection
+- RSSI and SNR per packet, CRC error counter, time on air calculator
+- frame format of the Waveshare USB-TO-LoRa dongle
+- platform independent core, hardware comes in through `lora_port_t`
+
+## Architecture
+
+![architecture](docs/img/architecture.png)
+
+Source in [docs/architecture.puml](docs/architecture.puml).
+
+## Supported platforms and requirements
+
+| Platform | Port | Status |
+|---|---|---|
+| STM32, any family | `LoRa/LoRa_port_stm32.c`, HAL SPI + GPIO | STM32L412 + SX1278 verified on hardware |
+| ESP32 | `LoRa/LoRa_port_esp32.c`, ESP-IDF SPI master | builds as an ESP-IDF component, not verified on hardware |
+| anything else | your own `lora_port_t` | host tests run the core against a simulated radio |
+
+Requirements: a C11 compiler, an SX127x module on SPI, an antenna. CMake 3.16+ if u use the provided
+`CMakeLists.txt`, ESP-IDF 5.x for the ESP32 port, the vendor HAL for the STM32 port.
+
+## Installation
+
+```bash
+git submodule add https://github.com/Krzysiek-Mistrz/PortaLoRa.git
+```
+
+```cmake
+# STM32 or any CMake firmware, -DLORA_PORT=STM32 is the default, NONE = core only
+add_subdirectory(PortaLoRa)
+target_link_libraries(firmware PRIVATE portalora)
+```
+
+ESP-IDF and the manual way r described right below.
 
 ## Adding 2 project
 
@@ -94,6 +134,23 @@ verify these parameters again.
 
 **Default library configuration**: 433 MHz, SF7, BW125, CR4/5, sync `0x12`,
 preamble 8, CRC enabled, 10 dBm.
+
+## Testing
+
+```bash
+tests/run.sh                                                    # ASan + UBSan, only a C compiler
+cmake -S . -B build -DLORA_PORT=NONE -DLORA_BUILD_TESTS=ON      # same tests through CTest
+cmake --build build && ctest --test-dir build --output-on-failure
+```
+
+The tests run the core against a simulated SX127x register file: init & register values, send, receive w/ RSSI and SNR,
+CRC errors, channel activity detection, timeouts, SPI failures and the Waveshare frames. The radio itself is not part
+of the tests, so RF behaviour is verified only on the hardware above.
+
+## Examples
+
+Copy-paste code 4 STM32, ESP32 and the Waveshare dongle is in the sections above. The glue 4 MeshLib
+is in [MeshLib/examples/portalora](https://github.com/Krzysiek-Mistrz/MeshLib/tree/main/examples/portalora).
 
 ## Radio and regulations
 
