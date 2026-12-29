@@ -156,4 +156,8 @@ is in [MeshLib/examples/portalora](https://github.com/Krzysiek-Mistrz/MeshLib/tr
 
 Always connect an antenna before transmitting. The ISM band in the EU spans 433.05–434.79 MHz
 
+## Contributing
+
+Issues & PRs welcome, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 Built with ❤️ using C | Modified MIT License © Krzychu_Mistrz 2026
